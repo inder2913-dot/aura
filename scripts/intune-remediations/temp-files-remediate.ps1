@@ -16,5 +16,9 @@ Get-ChildItem -Path $temp -Recurse -Force -Directory -ErrorAction SilentlyContin
     Sort-Object { $_.FullName.Length } -Descending |
     Where-Object { -not (Get-ChildItem -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue) } |
     ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
-Write-Output ("Deleted {0} old temporary files ({1} MB)" -f $count, [math]::Round($bytes / 1MB, 1))
+$msg = "Deleted {0} old temporary files ({1} MB)" -f $count, [math]::Round($bytes / 1MB, 1)
+$markerDir = Join-Path $env:LOCALAPPDATA 'HexawareAura'
+New-Item -ItemType Directory -Path $markerDir -Force -ErrorAction SilentlyContinue | Out-Null
+Set-Content -Path (Join-Path $markerDir 'temp-files-cleared.txt') -Value $msg -ErrorAction SilentlyContinue
+Write-Output $msg
 exit 0

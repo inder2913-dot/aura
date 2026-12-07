@@ -1,6 +1,7 @@
 # Aura self-heal: Clear Chrome browser cache - DETECTION (runs as the signed-in user)
-# Exit 1 = cache worth clearing (remediation runs), exit 0 = nothing to do.
-$thresholdMB = 50
+# Exit 1 = cache to clear (remediation runs), exit 0 = nothing to do.
+# Threshold is 1 MB so a click in Aura always clears the cache (an empty cache has nothing to clear).
+$thresholdMB = 1
 $root = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data'
 if (-not (Test-Path $root)) { Write-Output 'Chrome not installed for this user'; exit 0 }
 $paths = @()
@@ -19,5 +20,5 @@ foreach ($p in $paths) {
 }
 $mb = [math]::Round($bytes / 1MB, 1)
 if ($mb -ge $thresholdMB) { Write-Output "Chrome cache is $mb MB"; exit 1 }
-Write-Output "Chrome cache is $mb MB (below $thresholdMB MB)"
+Write-Output "Chrome cache is $mb MB (nothing to clear)"
 exit 0

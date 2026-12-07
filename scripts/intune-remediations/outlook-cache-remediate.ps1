@@ -27,5 +27,9 @@ if (Test-Path $attach) {
 if ($wasRunning) {
     try { Start-Process 'outlook.exe' -ErrorAction Stop } catch {}
 }
-Write-Output ("Cleared about {0} MB of Outlook temporary files" -f [math]::Round($bytes / 1MB, 1))
+$msg = "Cleared about {0} MB of Outlook temporary files" -f [math]::Round($bytes / 1MB, 1)
+$markerDir = Join-Path $env:LOCALAPPDATA 'HexawareAura'
+New-Item -ItemType Directory -Path $markerDir -Force -ErrorAction SilentlyContinue | Out-Null
+Set-Content -Path (Join-Path $markerDir 'outlook-cleared.txt') -Value $msg -ErrorAction SilentlyContinue
+Write-Output $msg
 exit 0
