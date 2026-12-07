@@ -1,0 +1,17 @@
+# Render Blueprint for Hexaware Aura (see docs/DEPLOY-RENDER.md).
+# Secrets are NOT here: after the first deploy, paste your .env into
+# Environment > Add from .env in the Render dashboard.
+services:
+  - type: web
+    name: hexaware-aura
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
