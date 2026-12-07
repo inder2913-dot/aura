@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#3B2BBF" />
+    <!-- use-credentials: behind a sign-in proxy (Dev Tunnels) the manifest request must carry the sign-in cookie, or the browser can't offer "Install" -->
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+    <link rel="apple-touch-icon" href="/aura-192.png" />
+    <link rel="icon" href="/aura.svg" type="image/svg+xml" />
+    <title>Hexaware Aura</title>
+    <script>
+      // Apply the saved theme before the app loads, so the page doesn't flash in another colour.
+      (function () {
+        var dark = { midnight: 1, ocean: 1, graphite: 1 };
+        var t = null;
+        try { t = localStorage.getItem('aura.theme'); } catch (e) {}
+        if (!t || !/^(daylight|lavender|midnight|ocean|graphite|hexaware)$/.test(t)) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'midnight' : 'daylight';
+        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.setAttribute('data-mode', dark[t] ? 'dark' : 'light');
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

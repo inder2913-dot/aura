@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "Hexaware Aura",
+  "short_name": "Aura",
+  "description": "Hexaware Aura - IT self-service",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F6F7FB",
+  "theme_color": "#3B2BBF",
+  "icons": [
+    {
+      "src": "/aura-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/aura-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/aura.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
