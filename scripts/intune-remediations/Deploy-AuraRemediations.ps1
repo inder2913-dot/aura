@@ -7,11 +7,17 @@
 
   You sign in interactively as an Intune admin (nothing is stored).
   Safe to run again: existing remediations with the same name are updated, not duplicated.
+
+  Only update the scripts of existing remediations (no new assignment, so nothing runs on the
+  devices until someone clicks the fix in Aura), for example just the Edge fix:
+    powershell -ExecutionPolicy Bypass -File .\Deploy-AuraRemediations.ps1 -Only edge-cache -UpdateScriptsOnly
 #>
 param(
     [string[]]$DeviceNames = @('LAPTOP-BVUCM9OC', 'DESKTOP-HA7K2CG'),
     [string]$GroupName = 'AURA-SelfHeal-Pilot',
-    [int]$FirstRunInMinutes = 10
+    [int]$FirstRunInMinutes = 10,
+    [string[]]$Only = @(),          # file prefixes to deploy, e.g. edge-cache, chrome-cache
+    [switch]$UpdateScriptsOnly      # update script content of existing remediations; skip group + assignment
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -28,6 +34,11 @@ $fixes = @(
     @{ Name = 'Free up space (clear temporary files)'; File = 'temp-files'
        Description = 'Deletes old temporary files (older than 2 days) to free up disk space. Files in use are skipped.' }
 )
+
+if ($Only.Count) {
+    $fixes = @($fixes | Where-Object { $Only -contains $_.File })
+    if (-not $fixes.Count) { throw "Nothing matches -Only $($Only -join ', '). Use: edge-cache, chrome-cache, teams-cache, outlook-cache, temp-files" }
+}
 
 # --- Sign in to Microsoft Graph ------------------------------------------------
 if (-not (Get-Module -ListAvailable -Name Microsoft.Graph.Authentication)) {
@@ -54,6 +65,7 @@ function Graph($Method, $Uri, $Body) {
 function Esc([string]$s) { $s.Replace("'", "''") }
 
 # --- Pilot group with the lab devices -------------------------------------------
+if (-not $UpdateScriptsOnly) {
 $g = (Graph GET "https://graph.microsoft.com/v1.0/groups?`$filter=displayName eq '$(Esc $GroupName)'&`$select=id,displayName").value | Select-Object -First 1
 if (-not $g) {
     $nick = ($GroupName -replace '[^A-Za-z0-9]', '')
@@ -84,6 +96,8 @@ foreach ($dn in $DeviceNames) {
     }
 }
 
+}
+
 # --- Remediations ---------------------------------------------------------------
 $existing = @()
 $uri = 'https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts?$select=id,displayName'
@@ -103,7 +117,7 @@ foreach ($f in $fixes) {
         displayName                 = $f.Name
         description                 = $f.Description
         publisher                   = 'Hexaware DEX (Aura)'
-        version                     = '1.0'
+        version                     = '1.1'
         runAsAccount                = 'user'
         runAs32Bit                  = $false
         enforceSignatureCheck       = $false
@@ -112,6 +126,7 @@ foreach ($f in $fixes) {
         roleScopeTagIds             = @('0')
     }
     $match = $existing | Where-Object { $_.displayName -eq $f.Name } | Select-Object -First 1
+    if ($UpdateScriptsOnly -and -not $match) { Write-Warning "Not in Intune yet, skipped: $($f.Name) (run without -UpdateScriptsOnly to create it)"; continue }
     if ($match) {
         Graph PATCH "https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts/$($match.id)" $body | Out-Null
         $id = $match.id
@@ -121,6 +136,11 @@ foreach ($f in $fixes) {
         Write-Host "Created remediation: $($f.Name)" -ForegroundColor Green
     }
 
+    if ($UpdateScriptsOnly) {
+        Write-Host '  Script updated only (assignment unchanged; runs when started from Aura)'
+        $results += [pscustomobject]@{ Remediation = $f.Name; Id = $id }
+        continue
+    }
     # Run once on the pilot devices so each reports a state (Aura lists only remediations with a state).
     Graph POST "https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts/$id/assign" @{
         deviceHealthScriptAssignments = @(
