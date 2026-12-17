@@ -41,7 +41,7 @@ function AppAction({ a, state, onInstall, onUninstall, onSync }) {
   if (state === 'busy') return <button className="btn primary block" disabled>Starting…</button>;
   if (state === 'removing') return <button className="btn ghost block" disabled><Icon name="sync" size={16} /> Removal queued</button>;
   if (state === 'queued') return <button className="btn ghost block" disabled><Icon name="check" size={16} /> {a.status === 'update' ? 'Update queued' : 'Install queued'}</button>;
-  // Uninstall: only offered for apps this user installed from Aura (server decides: a.canUninstall).
+  // Uninstall: offered for installed apps Aura can remove (server decides: a.canUninstall).
   // First click asks to confirm (for 5 s).
   const remove = a.canUninstall && (
     <button className={`btn ${confirm ? 'danger' : 'ghost'} app-remove`} onClick={() => (confirm ? (setConfirm(false), onUninstall()) : setConfirm(true))} title={`Remove ${a.name} from this device`}>

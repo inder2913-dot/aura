@@ -132,9 +132,10 @@ api.get('/apps', wrap(async (req) => {
   const fresh = (e) => Date.now() - Date.parse(e.createdAt) < 24 * 3600_000;
   for (const a of apps) {
     const latest = mine.find((x) => x.meta?.appId === a.id && x.meta?.mode === 'push');
-    // Uninstall is offered only for apps this user installed from Aura on this device.
-    // (An install Aura started counts even if Intune first called it failed: the card is installed now.)
-    a.canUninstall = !!a.uninstallable && latest?.type === 'app_install' && ['installed', 'update'].includes(a.status);
+    // Uninstall is offered for any installed app Aura can remove (it has an Aura uninstall group and
+    // no other Required assignment would reinstall it), whoever installed it. It no longer depends on
+    // Aura's own install record, which is lost whenever the host restarts.
+    a.canUninstall = !!a.uninstallable && ['installed', 'update'].includes(a.status);
     if (['installed', 'update'].includes(a.status) || latest) {
       console.log(`[apps] uninstall check ${a.name}: offered=${a.canUninstall} | intune=${a._why} | aura record=${latest ? `${latest.type} ${latest.status} ${latest.createdAt}` : 'none'} | card=${a.status}`);
     }
@@ -157,11 +158,8 @@ api.post('/apps/:id/uninstall', wrap((req) => {
   const appId = str(req.params.id, 64);
   const deviceId = str(req.body.deviceId, 64);
   const appName = str(req.body.name, 120) || 'an app';
-  // Same rule as the button: only apps this user installed from Aura on this device.
-  const latest = activity.listFor(req.user, { types: ['app_install', 'app_uninstall'], device: deviceId }).find((x) => x.meta?.appId === appId && x.meta?.mode === 'push');
-  if (latest?.type !== 'app_install') {
-    throw Object.assign(new Error('Only apps you installed from Aura on this device can be removed here. For anything else, report an issue.'), { status: 403 });
-  }
+  // Any app with an Aura uninstall group can be removed, whoever installed it. intune.uninstallApp
+  // refuses apps without that group and devices the signed-in user doesn't own.
   return activity.track(
     req.user,
     { type: 'app_uninstall', title: `Removed ${appName}`, device: deviceId ? { id: deviceId, name: str(req.body.deviceName, 64) || null } : null, meta: { appId, deviceId, appName, mode: 'push' } },
