@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Icon, Loadable, PageHead, useApi, useToast } from '../ui.jsx';
 import { useDevicePicker } from './shared.jsx';
@@ -103,6 +103,32 @@ function AppAction({ a, state, onInstall, onUninstall, onSync }) {
   }
 }
 
+// Long store descriptions are clamped to a few lines; "More" shows the rest, "Less" folds it back.
+function AppDesc({ text }) {
+  const ref = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || open) return;
+    const check = () => setLong(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, open]);
+  return (
+    <div className="app-desc-wrap">
+      <p ref={ref} className={`app-desc${open ? '' : ' clamped'}`}>{text}</p>
+      {(long || open) && (
+        <button type="button" className="app-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? 'Less' : 'More'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function AppCard({ a, device, onStarted }) {
   const toast = useToast();
   const [state, setState] = useState('idle');
@@ -148,7 +174,7 @@ function AppCard({ a, device, onStarted }) {
         <span className="app-logo" style={{ background: `hsl(${hue(a.name)} 70% 94%)`, color: `hsl(${hue(a.name)} 55% 35%)` }}>{a.name[0]}</span>
         <div><h3>{a.name}</h3><small className="muted">{a.publisher}</small></div>
       </div>
-      <p className="app-desc">{a.description || 'No description provided.'}</p>
+      <AppDesc text={a.description || 'No description provided.'} />
       <AppAction a={a} state={state} onInstall={install} onUninstall={uninstall} onSync={sync} />
     </section>
   );

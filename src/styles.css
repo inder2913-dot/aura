@@ -249,7 +249,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
 .app-top { display: flex; gap: 12px; align-items: center; }
 .app-logo { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; font-weight: 700; font-size: 20px; flex: none; }
-.app-desc { margin: 0; color: var(--muted); font-size: 14px; flex: 1; }
+.app-desc-wrap { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.app-desc { margin: 0; color: var(--muted); font-size: 14px; }
+.app-desc.clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+.app-more { background: none; border: 0; padding: 0; color: var(--brand); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.app-more:hover { text-decoration: underline; }
+.app-more:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
 .app-state { display: flex; flex-direction: column; gap: 6px; align-items: stretch; text-align: center; margin-top: auto; } /* status line above, button at the card's bottom edge */
 .app-state small { font-size: 12.5px; }
 .app-installed:disabled { opacity: 1; color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); background: var(--good-bg); }
