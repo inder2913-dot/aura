@@ -19,13 +19,16 @@ let mode = { at: 0, value: null };
 async function majorQuery() {
   if (sn.majorIncidentQuery) return { query: sn.majorIncidentQuery, source: 'custom' };
   if (!mode.value || Date.now() - mode.at > 30 * 60_000) {
+    // Is Major Incident Management active? Ask for its field on one incident: the Table API only
+    // returns fields that exist (needs no access to sys_dictionary, which integration accounts often lack).
     let mim = false;
     try {
-      const r = await snow(`/api/now/table/sys_dictionary?${q({ sysparm_query: 'name=incident^element=major_incident_state', sysparm_fields: 'sys_id', sysparm_limit: '1' })}`);
-      mim = r.length > 0;
+      const r = await snow(`/api/now/table/incident?${q({ sysparm_fields: 'sys_id,major_incident_state', sysparm_limit: '1', sysparm_display_value: 'false' })}`);
+      mim = !!r[0] && Object.prototype.hasOwnProperty.call(r[0], 'major_incident_state');
     } catch (e) {
       console.error(`[major] could not check for Major Incident Management: ${e.message.slice(0, 200)}`);
     }
+    console.log(`[major] Major Incident Management ${mim ? 'is active: showing declared major incidents' : 'is not active: showing priority 1 incidents'}`);
     mode = { at: Date.now(), value: mim ? 'mim' : 'priority' };
   }
   return mode.value === 'mim' ? { query: 'major_incident_state=accepted', source: 'mim' } : { query: 'priority=1', source: 'priority' };
