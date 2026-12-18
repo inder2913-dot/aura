@@ -30,10 +30,10 @@ async function me(user, path, { method = 'GET', body, headers = {} } = {}) {
   });
   if (res.status === 404) {
     const t = await res.text();
-    console.error(`[onedrive] ${path.split('?')[0]} -> 404 ${t.slice(0, 300)}`);
+    console.error(`[onedrive] ${path.split('?')[0]} -> 404 ${t.slice(0, 300)} | ${tokenInfo(token)}`);
     // The drive itself missing: OneDrive was never opened (not provisioned yet) or there's no licence.
     if (/^\/me\/drive(\?|\/root(\/children)?(\?|$)|$)/.test(path) || /mysite|ResourceNotFound/i.test(t)) {
-      throw Object.assign(new Error("Your OneDrive isn't set up yet. Open OneDrive once at onedrive.com (sign in with your work account) so Microsoft creates it, then come back. If it still doesn't appear, your account may not have a OneDrive licence: ask IT."), { status: 404, code: 'nodrive' });
+      throw Object.assign(new Error("Your OneDrive isn't set up yet. Open OneDrive once at onedrive.com (sign in with your work account) so Microsoft creates it, then come back. If it still doesn't appear, Aura may not have been granted OneDrive access yet (Files.Read.All in Entra), or your account may not have a OneDrive licence: ask IT."), { status: 404, code: 'nodrive' });
     }
     throw Object.assign(new Error("That file or folder wasn't found. It may have been moved or deleted."), { status: 404 });
   }
@@ -44,6 +44,14 @@ async function me(user, path, { method = 'GET', body, headers = {} } = {}) {
   }
   if (!res.ok) throw new Error(`Graph ${method} ${path.split('?')[0]} -> ${res.status}: ${(await res.text()).slice(0, 300)}`);
   return res.status === 204 ? null : res.json();
+}
+
+// For diagnosing: who the Graph token is for and which permissions it carries (never the token itself).
+function tokenInfo(token) {
+  try {
+    const p = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    return `token for ${p.upn || p.preferred_username || p.unique_name || 'unknown'}, permissions: ${p.scp || '(none)'}`;
+  } catch { return 'token not readable'; }
 }
 
 const kind = (i) => {
