@@ -13,6 +13,10 @@ import { checkConnections } from './status.js';
 import * as activity from './activity.js';
 import * as wellbeing from './wellbeing.js';
 import * as callingCard from './callingcard.js';
+import * as knowledge from './connectors/knowledge.js';
+import * as major from './connectors/majorincidents.js';
+import * as onedrive from './connectors/onedrive.js';
+import * as screentime from './screentime.js';
 
 const app = express();
 app.use(express.json({ limit: '100kb' }));
@@ -231,6 +235,30 @@ api.post('/health/:deviceName/actions', wrap(async (req) => {
   );
 }));
 
+// ---- Knowledge (ServiceNow KB) ----
+api.get('/kb', wrap((req) => (need('servicenow', req), knowledge.overview())));
+api.get('/kb/search', wrap((req) => (need('servicenow', req), knowledge.search({ text: str(req.query.q, 100), category: str(req.query.category, 32), faq: req.query.faq === '1' }))));
+api.get('/kb/articles/:id', wrap((req) => (need('servicenow', req), knowledge.article(req.user, str(req.params.id, 40)))));
+api.post('/kb/articles/:id/feedback', wrap((req) => (need('servicenow', req), knowledge.feedback(req.user, str(req.params.id, 40), { helpful: req.body?.helpful === true, comment: str(req.body?.comment, 1000) }))));
+api.get('/kb/attachments/:id', async (req, res) => {
+  if (!live.servicenow || req.user.demo) return res.status(404).end();
+  try {
+    const a = await knowledge.attachment(str(req.params.id, 40));
+    res.type(a.type).set('Cache-Control', 'private, max-age=3600').set('X-Content-Type-Options', 'nosniff').send(a.data);
+  } catch { res.status(404).end(); }
+});
+
+// ---- Major incidents (ServiceNow) ----
+api.get('/major-incidents', wrap((req) => (need('servicenow', req), major.list(req.user))));
+api.post('/major-incidents/:id/affected', wrap((req) => (need('servicenow', req), major.reportAffected(req.user, str(req.params.id, 40), { note: str(req.body?.note, 2000) }))));
+
+// ---- OneDrive (as the signed-in user) ----
+api.get('/files/drive', wrap((req) => (need('graph', req), onedrive.drive(req.user))));
+api.get('/files/folder', wrap((req) => (need('graph', req), onedrive.folder(req.user, str(req.query.path, 2000)))));
+api.get('/files/search', wrap((req) => (need('graph', req), onedrive.search(req.user, str(req.query.q, 100)))));
+api.get('/files/recent', wrap((req) => (need('graph', req), onedrive.recent(req.user))));
+api.get('/files/items/:id/download', wrap((req) => (need('graph', req), onedrive.download(req.user, str(req.params.id, 200)))));
+
 // ---- ServiceNow tickets ----
 api.get('/tickets', wrap((req) => (need('servicenow', req), snow.listTickets(req.user))));
 api.get('/tickets/:type/:id', wrap((req) => (need('servicenow', req), snow.getTicket(req.user, req.params.type, req.params.id))));
@@ -336,13 +364,20 @@ api.post('/walkup/checkin', wrap(async (req) => {
 // ---- Digital well-being ----
 // Screen-time data measured on the machine the Aura API runs on. Only served to a browser
 // on that same machine: it describes whoever is using this PC, not the signed-in account.
-api.get('/wellbeing', wrap((req) => {
-  if (!isLocal(req)) {
-    throw Object.assign(new Error('Digital well-being shows data from the device Aura is running on. Open Aura on that device to see it.'), { status: 404 });
+// Hosted (Render): the same summary, built from Nexthink's record of activity on the user's own
+// device (?device=<name>, checked against their Intune devices; ?tz=<getTimezoneOffset()>).
+api.get('/wellbeing', wrap(async (req) => {
+  if (isLocal(req)) {
+    const st = wellbeing.status();
+    if (!st.running && st.error) return { available: false, reason: st.error };
+    return { ...wellbeing.summary(), source: 'device' };
   }
-  const st = wellbeing.status();
-  if (!st.running && st.error) return { available: false, reason: st.error };
-  return wellbeing.summary();
+  need('nexthink', req);
+  const name = str(req.query.device, 64);
+  if (!name) throw Object.assign(new Error('Choose a device'), { status: 400 });
+  await assertMyDevice(req, name);
+  const tz = Math.max(-840, Math.min(840, Number(req.query.tz) || 0));
+  return screentime.summary(name, tz);
 }));
 
 // ---- History (shown inside each tab) ----

@@ -8,6 +8,9 @@ const ACTIONS = [
   ['health', 'Check my device', 'See what is healthy and what needs attention.', 'pulse', 'green'],
   ['walkup', 'Visit the tech bar', 'Join the queue before you walk over.', 'pin', 'amber'],
   ['chat', 'Chat with us', 'Ask the virtual agent or a live agent.', 'chat', 'pink'],
+  ['knowledge', 'Find an answer', 'Search how-to guides and FAQs.', 'book', 'violet'],
+  ['files', 'My files', 'Your OneDrive files, right here.', 'cloud', 'blue'],
+  ['wellbeing', 'Take a break', 'See your screen time and recharge.', 'cup', 'green'],
 ];
 
 export default function Home() {

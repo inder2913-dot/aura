@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import { useApp } from '../App.jsx';
 import { api } from '../api.js';
-import { ErrorBox, Icon, PageHead, Spinner, useToast } from '../ui.jsx';
+import { ErrorBox, Icon, Modal, NotConnected, PageHead, Spinner, useToast } from '../ui.jsx';
+import { useDevicePicker } from './shared.jsx';
 
-// #/wellbeing - screen time and breaks measured on the device Aura runs on (keyboard/mouse
-// activity and screen lock, sampled every 30 s by the Aura API). Settings stay in this browser.
+// #/wellbeing - "Take a break": screen time, breaks and break reminders.
+// Where the numbers come from:
+//  - Aura hosted (Render): Nexthink's record of keyboard/mouse activity on the user's own PC
+//    (session.events user_interaction_time, per 15 minutes), for the device picked here.
+//  - Aura running on the PC itself (local/lab): the on-device tracker (activity + screen lock,
+//    every 30 s). Settings stay in this browser.
+const tz = () => new Date().getTimezoneOffset();
+const wbPath = (hosted, deviceName) => (!hosted ? '/wellbeing' : deviceName ? `/wellbeing?device=${encodeURIComponent(deviceName)}&tz=${tz()}` : null);
 
 const SETTINGS_KEY = 'aura.wellbeing';
 const DEFAULTS = { interval: 45, notify: true, chime: true, eyes: false };
@@ -53,13 +61,24 @@ function notify(title, body) {
 // once per unbroken stretch that reaches their interval (and every 20 min for eye breaks).
 export function BreakReminder() {
   const toast = useToast();
+  const { cfg } = useApp();
+  const hosted = cfg.local === false;
   const [s] = useSettings();
-  const done = useRef({ streak: null, eyesAt: 0 });
+  const done = useRef({ streak: null, eyesAt: 0, device: null });
   useEffect(() => {
+    if (hosted && cfg.integrations?.nexthink !== 'live') return undefined;
     let stop = false;
     const tick = async () => {
       let w;
-      try { w = await api('/wellbeing'); } catch { return; }
+      try {
+        if (hosted && !done.current.device) {
+          const devs = await api('/devices');
+          done.current.device = (devs.find((d) => d.current) || devs.find((d) => /windows/i.test(d.os)) || devs[0])?.name || null;
+        }
+        const path = wbPath(hosted, done.current.device);
+        if (!path) return;
+        w = await api(path);
+      } catch { return; }
       if (stop || !w?.available || w.now.state !== 'active') return;
       const mins = w.now.continuousMin;
       if (mins >= s.interval && done.current.streak !== w.now.streakStart) {
@@ -75,32 +94,48 @@ export function BreakReminder() {
       }
     };
     tick();
-    const t = setInterval(tick, 60_000);
+    // Nexthink data changes every 15 minutes; the on-device tracker every 30 seconds.
+    const t = setInterval(tick, hosted ? 5 * 60_000 : 60_000);
     return () => { stop = true; clearInterval(t); };
-  }, [s.interval, s.notify, s.chime, s.eyes]); // eslint-disable-line
+  }, [s.interval, s.notify, s.chime, s.eyes, hosted, cfg.integrations?.nexthink]); // eslint-disable-line
   return null;
 }
 
 export default function Wellbeing() {
+  const { cfg } = useApp();
+  const hosted = cfg.local === false;
+  const dp = useDevicePicker();
+  const path = wbPath(hosted, dp.device?.name);
   const [w, setW] = useState(null);
   const [err, setErr] = useState(null);
+  const [notConnected, setNotConnected] = useState(null);
   const [s, setS] = useSettings();
+  const [breakOpen, setBreakOpen] = useState(false);
   const load = async () => {
-    try { setW(await api('/wellbeing')); setErr(null); } catch (e) { setErr(e.message); }
+    if (!path) return;
+    try { setW(await api(path)); setErr(null); setNotConnected(null); } catch (e) { setErr(e.message); setNotConnected(e.notConnected || null); }
   };
-  useEffect(() => { load(); const t = setInterval(load, 30_000); return () => clearInterval(t); }, []);
+  useEffect(() => { setW(null); load(); const t = setInterval(load, hosted ? 5 * 60_000 : 30_000); return () => clearInterval(t); }, [path]); // eslint-disable-line
 
-  if (err && !w) return (<><Head /><ErrorBox error={err} onRetry={load} /></>);
-  if (!w) return (<><Head /><Spinner label="Reading activity on this device…" /></>);
-  if (!w.available) return (<><Head /><div className="card empty">Digital well-being isn't available here: {w.reason}</div></>);
+  const head = <Head hosted={hosted} device={w?.device} state={w?.now?.state} stateLabel={w && labelFor(w)} picker={hosted ? dp.picker : null} onBreak={() => setBreakOpen(true)} />;
+  const guided = breakOpen && <GuidedBreak onClose={() => setBreakOpen(false)} />;
+  if (notConnected) return (<>{head}<NotConnected system={notConnected} />{guided}</>);
+  if (hosted && dp.q.notConnected) return (<>{head}<NotConnected system={dp.q.notConnected} />{guided}</>);
+  if (hosted && dp.q.data && !dp.device) return (<>{head}<div className="card empty">No managed device found for you, so there's no screen time to show.</div>{guided}</>);
+  if (err && !w) return (<>{head}<ErrorBox error={err} onRetry={load} />{guided}</>);
+  if (!w) return (<>{head}<Spinner label={hosted ? 'Reading your screen time from Nexthink…' : 'Reading activity on this device…'} />{guided}</>);
+  if (!w.available) return (<>{head}<div className="card empty">Screen time isn't available yet: {w.reason}.</div><BreakCard onStart={() => setBreakOpen(true)} />{guided}</>);
 
   const t = w.today;
+  const nx = w.source === 'nexthink';
   const overdue = w.now.continuousMin >= s.interval;
-  const stateLabel = { active: 'In use now', idle: 'Idle for a moment', away: 'Away (on a break)', locked: 'Locked (on a break)', unknown: 'Starting…' }[w.now.state];
 
   return (
     <>
-      <Head device={w.device} state={w.now.state} stateLabel={stateLabel} />
+      {head}
+      {overdue && (w.now.state === 'active' || w.now.state === 'idle') && (
+        <div className="notice wb-nudge" role="status"><Icon name="cup" /><p>You've been working for <b>{hm(w.now.continuousMin)}</b> without a proper break. A few minutes away from the screen helps your eyes, back and focus.</p><button className="btn primary sm" onClick={() => setBreakOpen(true)}>Take a break now</button></div>
+      )}
       <section className="card">
         <div className="wb-tiles">
           <Tile icon="clock" label="Today's screen time" value={hm(t.activeMin)}
@@ -109,7 +144,7 @@ export default function Wellbeing() {
             sub={overdue ? `Over your ${s.interval}-minute limit: take a break` : w.now.state === 'away' || w.now.state === 'locked' ? 'On a break now' : `Reminder at ${s.interval} minutes`}
             tone={overdue ? 'warn' : ''} />
           <Tile icon="cup" label="Breaks taken today" value={t.breaks}
-            sub="Each time you were away 5+ minutes or locked the screen" />
+            sub={nx ? 'Each time you were away from your PC for 10+ minutes' : 'Each time you were away 5+ minutes or locked the screen'} />
           <Tile icon="pulse" label="Longest stretch today" value={hm(t.longestMin)}
             sub={t.lateMin ? `${hm(t.lateMin)} after 9 PM` : 'No late-night use today'} />
         </div>
@@ -123,7 +158,7 @@ export default function Wellbeing() {
         </section>
         <section className="card">
           <div className="card-head"><h2>Last 7 days</h2><span className="muted">Screen time</span></div>
-          <Bars kind="days" items={w.week.map((d, i) => ({ v: d.activeMin, label: d.label, tip: d.tracked ? `${d.label} ${d.date.slice(5)} · ${hm(d.activeMin)} · ${d.breaks} break${d.breaks === 1 ? '' : 's'}` : `${d.label}: not tracked`, empty: !d.tracked, now: i === 6 }))}
+          <Bars kind="days" items={w.week.map((d, i) => ({ v: d.activeMin, label: d.label, tip: d.tracked ? `${d.label} ${d.date.slice(5)} · ${hm(d.activeMin)}${d.breaks != null ? ` · ${d.breaks} break${d.breaks === 1 ? '' : 's'}` : ''}` : `${d.label}: no data`, empty: !d.tracked, now: i === 6 }))}
             axis={(i) => w.week[i].label} />
         </section>
       </div>
@@ -131,7 +166,7 @@ export default function Wellbeing() {
       <div className="wb-grid">
         <section className="card">
           <div className="card-head"><h2>Break reminders</h2></div>
-          <p className="muted">Remind me after this much use without a 5-minute break:</p>
+          <p className="muted">Remind me after this much use without a {nx ? '10' : '5'}-minute break:</p>
           <div className="seg" role="radiogroup" aria-label="Reminder interval">
             {INTERVALS.map((m) => <button key={m} role="radio" aria-checked={s.interval === m} className={s.interval === m ? 'on' : ''} onClick={() => setS({ interval: m })}>{m} mins</button>)}
           </div>
@@ -141,19 +176,79 @@ export default function Wellbeing() {
           <Opt label="20-20-20 eye reminders" sub="Every 20 minutes of use, a nudge to look away" checked={s.eyes} onChange={(v) => setS({ eyes: v })} />
           <p className="muted" style={{ fontSize: 13 }}>Reminders work while Aura is open (a tab or the installed app can stay in the background).</p>
         </section>
-        <EyeReset />
+        <div className="wb-stack">
+          <BreakCard onStart={() => setBreakOpen(true)} />
+          <EyeReset />
+        </div>
       </div>
+      {guided}
 
-      <p className="wb-foot"><Icon name="shield" size={16} /> Measured on <b>{w.device}</b> from keyboard/mouse activity and screen lock, checked every {w.rules.sampleSec} seconds. 5+ minutes away or a locked screen counts as a break. No apps, windows or keystrokes are recorded, and the data stays on this device. Tracking since {clock(w.trackingSince)} today{w.bootTime ? ` · device started ${new Date(w.bootTime).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}.</p>
+      {nx ? (
+        <p className="wb-foot"><Icon name="shield" size={16} /> <span>From Nexthink's record of keyboard and mouse activity on <b>{w.device}</b>, in 15-minute steps (a step with less than 5 minutes of use means you were away). It updates every 15 minutes or so{w.sampledAt ? `, last at ${clock(w.sampledAt)}` : ''}. Only activity time is used: no apps, windows or keystrokes.</span></p>
+      ) : (
+      <p className="wb-foot"><Icon name="shield" size={16} /> <span>Measured on <b>{w.device}</b> from keyboard/mouse activity and screen lock, checked every {w.rules.sampleSec} seconds. 5+ minutes away or a locked screen counts as a break. No apps, windows or keystrokes are recorded, and the data stays on this device. Tracking since {clock(w.trackingSince)} today{w.bootTime ? ` · device started ${new Date(w.bootTime).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}.</span></p>
+      )}
     </>
   );
 }
 
-const Head = ({ device, state, stateLabel }) => (
-  <PageHead title="Digital well-being" sub={device ? `Your screen time and breaks on ${device}.` : 'Your screen time and breaks on this device.'} source="This device">
-    {state && <span className={`wb-state ${state}`}><span className="dot" />{stateLabel}</span>}
+const labelFor = (w) => (w.available ? ({ active: 'In use now', idle: 'Idle for a moment', away: 'Away (on a break)', locked: 'Locked (on a break)', unknown: w.source === 'nexthink' ? 'No recent activity' : 'Starting…' })[w.now.state] : null);
+
+const Head = ({ hosted, device, state, stateLabel, picker, onBreak }) => (
+  <PageHead title="Take a break" sub={device ? `Your screen time and breaks on ${device}.` : 'Your screen time, breaks and reminders to step away.'} source={hosted ? 'Nexthink' : 'This device'}>
+    {state && stateLabel && <span className={`wb-state ${state}`}><span className="dot" />{stateLabel}</span>}
+    {picker}
+    <button className="btn primary sm" onClick={onBreak}><Icon name="cup" size={16} /> Take a break now</button>
   </PageHead>
 );
+
+const BreakCard = ({ onStart }) => (
+  <section className="card">
+    <div className="card-head"><h2>Take a short break</h2><Icon name="cup" /></div>
+    <p className="muted">A guided break: stand up, stretch, breathe and rest your eyes. Pick how long you have.</p>
+    <button className="btn primary" onClick={onStart}><Icon name="stretch" size={16} /> Start a guided break</button>
+  </section>
+);
+
+// Guided break: a countdown that walks through simple steps, then a chime.
+const STEPS = [
+  ['Stand up', 'Get up from your chair and roll your shoulders back a few times.'],
+  ['Stretch', 'Reach both arms overhead, then gently lean left and right.'],
+  ['Neck and wrists', 'Tilt your head slowly side to side. Circle your wrists both ways.'],
+  ['Breathe', 'Breathe in for 4 counts, hold for 4, out for 6. Repeat a few times.'],
+  ['Rest your eyes', 'Look out of a window or at something far away. Blink slowly.'],
+  ['Move', 'Walk around, refill your water or step outside for a moment.'],
+];
+function GuidedBreak({ onClose }) {
+  const [mins, setMins] = useState(null);
+  const [left, setLeft] = useState(0);
+  const total = (mins || 0) * 60;
+  useEffect(() => {
+    if (!mins || left <= 0) return undefined;
+    const t = setTimeout(() => setLeft((x) => x - 1), 1000);
+    return () => clearTimeout(t);
+  }, [mins, left]);
+  useEffect(() => { if (mins && left === 0) chime(); }, [left, mins]);
+  const done = mins && left === 0;
+  const step = mins && !done ? STEPS[Math.min(STEPS.length - 1, Math.floor(((total - left) / total) * STEPS.length))] : null;
+  return (
+    <Modal title="Take a break" onClose={onClose}>
+      {!mins ? (
+        <div className="gb-pick">
+          <p className="muted">How long do you have? Step away from the screen and follow along.</p>
+          <div className="gb-options">{[2, 5, 10].map((m) => <button key={m} className="btn ghost" onClick={() => { setMins(m); setLeft(m * 60); }}><b>{m}</b> minutes</button>)}</div>
+        </div>
+      ) : (
+        <div className="gb-run">
+          <div className="wb-ring gb-ring" style={{ '--p': done ? 100 : ((total - left) / total) * 100 }}><b>{done ? '✓' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</b></div>
+          {done ? (<><h3>Break done. Welcome back!</h3><p className="muted">Nice work. Your next reminder starts from now.</p><button className="btn primary" onClick={onClose}>Back to work</button></>) : (
+            <><h3>{step[0]}</h3><p className="muted gb-tip">{step[1]}</p><div className="card-actions"><button className="btn ghost sm" onClick={() => setLeft(0)}>Finish early</button></div></>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
 
 const Tile = ({ icon, label, value, unit, sub, tone = '' }) => (
   <div className="wb-tile">

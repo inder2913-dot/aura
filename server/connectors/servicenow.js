@@ -4,7 +4,7 @@ import { clientCredentialsToken } from '../tokens.js';
 
 const sn = config.servicenow;
 
-async function authHeader() {
+export async function authHeader() {
   if (sn.authType === 'oauth') {
     const t = await clientCredentialsToken({
       key: 'servicenow',

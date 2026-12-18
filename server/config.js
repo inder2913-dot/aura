@@ -30,6 +30,13 @@ export const config = {
     // and the portal used for items Aura can't fully show.
     catalogId: env('SN_CATALOG_ID', 'e0d08b13c3330100c8b837659bba8fb4'),
     portalPath: env('SN_PORTAL_PATH', '/sp'),
+    // Knowledge: optional comma-separated knowledge base sys_ids to limit Aura to, and an encoded
+    // query that picks the articles shown as FAQs.
+    kbIds: env('SN_KB_IDS'),
+    kbFaqQuery: env('SN_KB_FAQ_QUERY', 'kb_category.labelLIKEfaq^ORshort_descriptionENDSWITH?'),
+    // Major incidents: an encoded query to use instead of Major Incident Management's
+    // major_incident_state (used when that plugin isn't active), e.g. priority=1.
+    majorIncidentQuery: env('SN_MAJOR_INCIDENT_QUERY'),
   },
 
   nexthink: {
@@ -39,6 +46,9 @@ export const config = {
     deviceQueryId: env('NEXTHINK_DEVICE_QUERY_ID', '#device_inventory'),
     remoteActions: env('NEXTHINK_REMOTE_ACTIONS'), // "clear_dns_cache=Fix internet;invoke_intune_policy_synchronization_windows"
     remoteActionParams: env('NEXTHINK_REMOTE_ACTION_PARAMS'), // "action_id.Input=value;..." overrides input values
+    // Screen time for "Take a break": NQL API queries taking $device_name (see docs/NEW-FEATURES-SETUP.md).
+    screenTimeDayQuery: env('NEXTHINK_SCREEN_TIME_DAY_QUERY', '#aura_screen_time_day'),
+    screenTimeWeekQuery: env('NEXTHINK_SCREEN_TIME_WEEK_QUERY', '#aura_screen_time_week'),
   },
 
   rescue: {

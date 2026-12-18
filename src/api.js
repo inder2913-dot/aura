@@ -37,3 +37,11 @@ export async function api(path, { method = 'GET', body } = {}, attempt = 0) {
   }
   return data;
 }
+
+// Binary from the Aura API (e.g. a knowledge article image), as an object URL for <img src>.
+export async function apiBlobUrl(path) {
+  const token = await getToken();
+  const res = await fetch(`/api${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new Error(`Request failed (${res.status})`);
+  return URL.createObjectURL(await res.blob());
+}

@@ -34,6 +34,7 @@ export async function requireUser(req, res, next) {
       upn: payload.preferred_username || payload.upn || payload.unique_name,
       name: payload.name,
       deviceId: payload.deviceid || null, // Entra device ID, when the sign-in carried the device's identity
+      token: m[1], // kept only for on-behalf-of calls (OneDrive); never logged or returned
     };
     next();
   } catch (e) {

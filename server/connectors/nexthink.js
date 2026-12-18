@@ -57,7 +57,7 @@ function seconds(v) {
   return hit ? Math.round(total) : undefined;
 }
 
-const rows = async (queryId, parameters) =>
+export const rows = async (queryId, parameters) =>
   (await call('/api/v2/nql/execute', { queryId, parameters })).data || [];
 
 // Optional queries: a missing or failing one is logged and skipped.

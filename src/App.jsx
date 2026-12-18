@@ -14,6 +14,9 @@ import Chat from './pages/Chat.jsx';
 import Profile from './pages/Profile.jsx';
 import Wellbeing, { BreakReminder } from './pages/Wellbeing.jsx';
 import Request from './pages/Request.jsx';
+import Knowledge from './pages/Knowledge.jsx';
+import Status, { MajorBanner } from './pages/Status.jsx';
+import Files from './pages/Files.jsx';
 import SpeedTest from './SpeedTest.jsx';
 
 export const AppCtx = createContext(null);
@@ -23,15 +26,18 @@ export const useApp = () => useContext(AppCtx);
 // Sub-items: [arg, label, integration key used for the status dot].
 const NAV = [
   ['home', 'Home', 'home', Home],
+  ['status', 'Service status', 'broadcast', Status, 'ServiceNow'],
   ['tickets', 'My tickets', 'ticket', Tickets, 'ServiceNow'],
+  ['knowledge', 'Knowledge', 'book', Knowledge, 'ServiceNow'],
   ['devices', 'My devices', 'laptop', Devices, 'Intune'],
   ['apps', 'App store', 'apps', AppStore, 'Intune'],
+  ['files', 'My files', 'cloud', Files, 'OneDrive'],
   ['health', 'Device health', 'pulse', Health, null, [['intune', 'Intune', 'intune'], ['nexthink', 'Nexthink', 'nexthink']]],
   ['fixes', 'Self-heal fixes', 'wrench', Fixes, null, [['intune', 'Intune', 'intune'], ['nexthink', 'Nexthink', 'nexthink']]],
   ['remote', 'Remote support', 'headset', RemoteSupport, null, [['rescue', 'GoTo Rescue', 'rescue'], ['ema', 'Intel EMA', 'ema']]],
   ['walkup', 'Tech bar visit', 'pin', Walkup, 'ServiceNow'],
   ['chat', 'Chat with us', 'chat', Chat, 'ServiceNow'],
-  ['wellbeing', 'Digital well-being', 'heart', Wellbeing, 'This device'],
+  ['wellbeing', 'Take a break', 'cup', Wellbeing, 'Employee health'],
 ];
 // Pages reached from the top-bar buttons rather than the menu: #/request (Create new request), #/profile.
 const ROUTES = { ...Object.fromEntries(NAV.map(([id, , , C]) => [id, C])), profile: Profile, request: Request };
@@ -82,7 +88,7 @@ export default function App() {
           <aside className="sidebar">
             <a className="brand" href="#/home"><img src="/aura.svg" alt="" width="34" height="34" /><span><b>Hexaware</b> Aura</span></a>
             <nav>
-              {NAV.filter(([id]) => id !== 'wellbeing' || boot.cfg.local !== false).map(([id, label, icon, , source, subs]) =>
+              {NAV.map(([id, label, icon, , source, subs]) =>
                 !subs ? (
                   <a key={id} href={`#/${id}`} className={route.page === id ? 'active' : ''} aria-current={route.page === id ? 'page' : undefined}>
                     <Icon name={icon} /><span className="nav-label">{label}{source && <small>{source}</small>}</span>
@@ -124,7 +130,7 @@ export default function App() {
               </a>
               {boot.cfg.authMode === 'entra' && <button className="icon-btn" onClick={signOut} title="Sign out" aria-label="Sign out"><Icon name="logout" /></button>}
             </div>
-            <main className="content"><Page arg={route.arg} key={route.page} /></main>
+            <main className="content"><MajorBanner enabled={live.servicenow === 'live' && route.page !== 'status'} /><Page arg={route.arg} key={route.page} /></main>
           </div>
           <div className="scrim" onClick={() => setNavOpen(false)} />
         </div>
