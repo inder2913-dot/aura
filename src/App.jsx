@@ -19,6 +19,10 @@ import Status, { MajorBanner } from './pages/Status.jsx';
 import Files from './pages/Files.jsx';
 import SpeedTest from './SpeedTest.jsx';
 
+// Take a break (#/wellbeing) is hidden for now: no menu item, no page, no background reminders.
+// Set to true to bring it back.
+const SHOW_TAKE_A_BREAK = false;
+
 export const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
 
@@ -40,7 +44,8 @@ const NAV = [
   ['wellbeing', 'Take a break', 'cup', Wellbeing, 'Employee health'],
 ];
 // Pages reached from the top-bar buttons rather than the menu: #/request (Create new request), #/profile.
-const ROUTES = { ...Object.fromEntries(NAV.map(([id, , , C]) => [id, C])), profile: Profile, request: Request };
+const VISIBLE_NAV = NAV.filter(([id]) => SHOW_TAKE_A_BREAK || id !== 'wellbeing');
+const ROUTES = { ...Object.fromEntries(VISIBLE_NAV.map(([id, , , C]) => [id, C])), profile: Profile, request: Request };
 
 const routeFromHash = () => {
   const [page, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
@@ -83,12 +88,12 @@ export default function App() {
   return (
     <AppCtx.Provider value={{ cfg: boot.cfg, me, go }}>
       <ToastProvider>
-        <BreakReminder />
+        {SHOW_TAKE_A_BREAK && <BreakReminder />}
         <div className={`shell ${navOpen ? 'nav-open' : ''}`}>
           <aside className="sidebar">
             <a className="brand" href="#/home"><img src="/aura.svg" alt="" width="34" height="34" /><span><b>Hexaware</b> Aura</span></a>
             <nav>
-              {NAV.map(([id, label, icon, , source, subs]) =>
+              {VISIBLE_NAV.map(([id, label, icon, , source, subs]) =>
                 !subs ? (
                   <a key={id} href={`#/${id}`} className={route.page === id ? 'active' : ''} aria-current={route.page === id ? 'page' : undefined}>
                     <Icon name={icon} /><span className="nav-label">{label}{source && <small>{source}</small>}</span>

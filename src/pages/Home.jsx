@@ -10,7 +10,6 @@ const ACTIONS = [
   ['chat', 'Chat with us', 'Ask the virtual agent or a live agent.', 'chat', 'pink'],
   ['knowledge', 'Find an answer', 'Search how-to guides and FAQs.', 'book', 'violet'],
   ['files', 'My files', 'Your OneDrive files, right here.', 'cloud', 'blue'],
-  ['wellbeing', 'Take a break', 'See your screen time and recharge.', 'cup', 'green'],
 ];
 
 export default function Home() {
