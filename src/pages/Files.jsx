@@ -25,8 +25,8 @@ export default function Files({ arg }) {
   const pickView = (v) => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ } };
   const drive = useApi('/files/drive');
 
-  if (drive.error && /access to OneDrive|permission|Files\.Read/i.test(drive.error)) {
-    return (<><Head drive={null} /><div className="card not-connected"><span className="nc-icon"><Icon name="cloud" size={22} /></span><div><h3>OneDrive isn't connected yet</h3><p className="muted">{drive.error}</p></div></div></>);
+  if (drive.error && /access to OneDrive|permission|Files\.Read|OneDrive isn't set up/i.test(drive.error)) {
+    return (<><Head drive={null} /><div className="card not-connected"><span className="nc-icon"><Icon name="cloud" size={22} /></span><div><h3>{/isn't set up/.test(drive.error) ? 'Your OneDrive isn\'t ready yet' : 'OneDrive isn\'t connected yet'}</h3><p className="muted">{drive.error}</p></div></div></>);
   }
   if (drive.notConnected) return (<><Head drive={null} /><ErrorBox error={`${drive.notConnected} is not connected yet.`} /></>);
 

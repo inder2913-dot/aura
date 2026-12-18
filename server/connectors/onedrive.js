@@ -28,7 +28,15 @@ async function me(user, path, { method = 'GET', body, headers = {} } = {}) {
     headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (res.status === 404) throw Object.assign(new Error("That file or folder wasn't found. It may have been moved or deleted."), { status: 404 });
+  if (res.status === 404) {
+    const t = await res.text();
+    console.error(`[onedrive] ${path.split('?')[0]} -> 404 ${t.slice(0, 300)}`);
+    // The drive itself missing: OneDrive was never opened (not provisioned yet) or there's no licence.
+    if (/^\/me\/drive(\?|\/root(\/children)?(\?|$)|$)/.test(path) || /mysite|ResourceNotFound/i.test(t)) {
+      throw Object.assign(new Error("Your OneDrive isn't set up yet. Open OneDrive once at onedrive.com (sign in with your work account) so Microsoft creates it, then come back. If it still doesn't appear, your account may not have a OneDrive licence: ask IT."), { status: 404, code: 'nodrive' });
+    }
+    throw Object.assign(new Error("That file or folder wasn't found. It may have been moved or deleted."), { status: 404 });
+  }
   if (res.status === 403) {
     const t = await res.text();
     console.error(`[onedrive] ${path.split('?')[0]} -> 403 ${t.slice(0, 200)}`);
